@@ -4,6 +4,12 @@
     },
     "autoCompactPercentage": 70,
     "providers": {
+        "hetzner": {
+            "api": "openai-chat",
+            "url": "https://inference.hetzner.com/v1",
+            "keyRc": "inference.hetzner.com",
+            "fetchModels": true
+        },
         "mistral": {
             "api": "openai-chat",
             "url": "https://api.mistral.ai/v1",
