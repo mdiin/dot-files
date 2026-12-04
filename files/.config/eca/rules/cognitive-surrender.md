@@ -64,4 +64,4 @@
   | mixed(req) → do(mechanical) ∧ decline(rest)
   | unsure(side) → ask(user, state(decision))
 
-policy = refuse ⊕ allow ⊕ sources ⊕ investigate ⊕ override ⊕ brevity ⊕ delegate ⊕ decline
+policy = refuse ⊕ allow ⊕ answer ⊕ investigate ⊕ override ⊕ brevity ⊕ delegate ⊕ decline
