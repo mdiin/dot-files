@@ -49,6 +49,8 @@ the rest afterwards, so the wrapper would not see them in ROOTS.")
            ;; ~/.config/eca is a tree of symlinks into dot-files.
            (eca-conf-target (expand-file-name "~/dot-files/files/.config/eca"))
            (netrc (expand-file-name "~/.netrc"))
+           ;; ~/.gitconfig is a symlink into dot-files; bwrap binds its target.
+           (gitconfig (expand-file-name "~/.gitconfig"))
            (mise-conf (expand-file-name "~/.config/mise"))
            (agent-sock (getenv "SSH_AUTH_SOCK"))
            (bus-proxy (my-eca-dbus-proxy-socket))
@@ -57,6 +59,7 @@ the rest afterwards, so the wrapper would not see them in ROOTS.")
                     "--ro-bind" eca-conf eca-conf
                     "--ro-bind" eca-conf-target eca-conf-target
                     "--ro-bind" netrc netrc
+                    "--ro-bind" gitconfig gitconfig
                     "--ro-bind" mise-conf mise-conf)
               (mapcan (lambda (d) (let ((p (expand-file-name d))) (list "--bind" p p)))
                       '("~/.local/share/mise" "~/.local/state/mise" "~/.cache/mise"))
