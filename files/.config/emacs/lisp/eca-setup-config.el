@@ -25,9 +25,22 @@ Only org.freedesktop.Notifications is reachable through it."
             (sleep-for 0.1)
             (setq tries (1+ tries)))))
       (and (file-exists-p sock) sock)))
+  (defvar my-eca-pending-roots nil
+    "Folders of the session about to restart, bound by the next sandbox launch.
+`eca-restart' starts the server with the session's initial folders and adds
+the rest afterwards, so the wrapper would not see them in ROOTS.")
+  (defun my-eca-sandboxed-p (session)
+    "Non-nil if SESSION's server process was launched inside bubblewrap."
+    (let ((proc (and session (eca--session-process session))))
+      (and (processp proc)
+           (equal (car (process-command proc)) "/usr/bin/bwrap"))))
   (defun my-eca-wrapper (command roots)
     "Wrapper function for ECA with bubblewrap."
-    (let* ((workspace (if roots (car roots) (expand-file-name ".")))
+    (let* ((workspaces (seq-filter #'file-directory-p
+                                   (delete-dups
+                                    (mapcar #'expand-file-name
+                                            (append roots my-eca-pending-roots)))))
+           (_ (setq my-eca-pending-roots nil))
            (cache (expand-file-name "~/.cache/eca"))
            (local-bin (expand-file-name "~/.local/bin"))
            (eca-bin-dir (expand-file-name "~/.config/emacs/eca"))
@@ -69,8 +82,52 @@ Only org.freedesktop.Notifications is reachable through it."
                     "--ro-bind" "/proc" "/proc"
                     "--ro-bind" "/run/systemd/resolve" "/run/systemd/resolve"
                     "--tmpfs" "/tmp"
-                    "--bind" workspace workspace
-                    "--bind" cache cache
-                    "--die-with-parent")
-                command)))
+                    "--bind" cache cache)
+              (mapcan (lambda (w) (list "--bind" w w)) workspaces)
+              (list "--die-with-parent")
+              command)))
+  (defun my-eca-remember-folders (&rest _)
+    "Pass all of the session's folders to the next sandbox launch."
+    (setq my-eca-pending-roots
+          (when-let* ((s (eca-session)))
+            (eca--session-workspace-folders s))))
+  (advice-add 'eca-restart :before #'my-eca-remember-folders)
+  (defun my-eca-lock-icon (orig session)
+    "Prefix the chat mode line with SESSION's own sandbox state."
+    (concat (if (my-eca-sandboxed-p session) "🔒 " "🔓 ")
+            (funcall orig session)))
+  (advice-add 'eca-chat--mode-line-string :around #'my-eca-lock-icon)
+  (defun my-eca-add-root (orig)
+    "A sandboxed session cannot see a folder added after launch, so
+restart it with the folder among its bound roots."
+    (let ((session (eca-session)))
+      (if (not (my-eca-sandboxed-p session))
+          (funcall orig)
+        (eca--session-add-workspace-folder
+         session (read-directory-name "Add workspace: "))
+        (eca-restart))))
+  (advice-add 'eca-chat-add-workspace-root :around #'my-eca-add-root)
+  ;; A closed chat buffer keeps `eca-chat--sync-last-buffer' on its
+  ;; `post-command-hook'.  Restarting from the chat buffer made it hand itself
+  ;; to the new session as its last chat buffer, so `eca-chat-open' reused it
+  ;; instead of creating one.
+  (defun my-eca-unhook-closed-chats (session &rest _)
+    "Detach SESSION's closed chat buffers from the new session's tracking."
+    (dolist (chat (eca--session-chats session))
+      (when (buffer-live-p (cdr chat))
+        (with-current-buffer (cdr chat)
+          (remove-hook 'post-command-hook #'eca-chat--sync-last-buffer t)))))
+  (advice-add 'eca-chat-exit :after #'my-eca-unhook-closed-chats)
+  (defun eca-my-bwrap-on ()
+    "Run the ECA server inside bubblewrap, restarting it if running."
+    (interactive)
+    (setq eca-process-wrapper-function #'my-eca-wrapper)
+    (eca-restart)
+    (message "ECA bubblewrap: on"))
+  (defun eca-my-bwrap-off ()
+    "Run the ECA server without a sandbox, restarting it if running."
+    (interactive)
+    (setq eca-process-wrapper-function nil)
+    (eca-restart)
+    (message "ECA bubblewrap: off"))
   (setq eca-process-wrapper-function #'my-eca-wrapper))
