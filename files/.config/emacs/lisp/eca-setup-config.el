@@ -87,7 +87,8 @@ the rest afterwards, so the wrapper would not see them in ROOTS.")
                     "--tmpfs" "/tmp"
                     "--bind" cache cache)
               (mapcan (lambda (w) (list "--bind" w w)) workspaces)
-              (list "--die-with-parent")
+              (list "--setenv" "ECA_SANDBOX" "bwrap"
+                    "--die-with-parent")
               command)))
   (defun my-eca-remember-folders (&rest _)
     "Pass all of the session's folders to the next sandbox launch."
